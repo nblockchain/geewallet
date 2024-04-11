@@ -117,8 +117,12 @@ module ServerManager =
                         failwith <| SPrintF1 "Currency %A not UTXO?" currency
                 let utxoFunc electrumServer =
                     async {
-                        let! bal = UtxoCoin.ElectrumClient.GetBalances (List.singleton scriptHash) electrumServer
-                        return bal.Confirmed |> decimal
+                        try
+                            let! bal = UtxoCoin.Electrum.GetBalances (List.singleton scriptHash) electrumServer
+                            return bal.Confirmed |> decimal
+                        with
+                        | ex ->
+                            return raise <| CommunicationUnsuccessfulException(ex.Message, ex)
                     }
                 UtxoCoin.Server.GetServerFuncs utxoFunc servers |> Some
 
