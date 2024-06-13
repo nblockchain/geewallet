@@ -12,6 +12,8 @@ on:
 env:
   # please try to keep this in sync with make.fsx's DOTNET_VERSION constant
   DOTNET_VERSION: '6.0'
+  GtkSharpVersion: 3.24.24.95
+  DotNetVersionForMauiGtk: 8.0.200
 
 # FIXME: figure out why we need to clean after make if we
 # want 'make strict' target to really happen without
@@ -134,16 +136,16 @@ jobs:
     - name: integration tests
       run: make update-servers
 
-  macOS--dotnet-only:
+  macOS--dotnet8-only:
     runs-on: macOS-15
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK
-      uses: actions/setup-dotnet@v5
+    - name: Setup .NET SDK 8.0.x
+      uses: actions/setup-dotnet@v1.7.2
       with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}        
+        dotnet-version: '8.0.300'
     - name: HACK to emulate mono uninstall
       run: sudo rm -f `which mono` && sudo rm -f `which msbuild`
     - name: configure
@@ -161,16 +163,18 @@ jobs:
     - name: integration tests
       run: make update-servers
 
-  windows--dotnet-and-legacyFramework:
+  windows--dotnet8-and-legacyFramework:
     runs-on: windows-latest
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK
-      uses: actions/setup-dotnet@v5
+    - name: Setup .NET SDK 8.0.x
+      uses: actions/setup-dotnet@v1.7.2
       with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
+        dotnet-version: '8.0.x'
+    - name: install maui workloads
+      run: dotnet workload install maui
     - name: configure
       run: .\configure.bat
     - name: build in DEBUG mode
@@ -209,18 +213,20 @@ jobs:
     - name: integration tests
       run: .\make update-servers
 
-  windows--dotnet-only:
+  windows--dotnet8-only:
     runs-on: windows-latest
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK
-      uses: actions/setup-dotnet@v5
+    - name: Setup .NET SDK 8.0.x
+      uses: actions/setup-dotnet@v1.7.2
       with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
+        dotnet-version: '8.0.x'
     - name: HACK to emulate legacy .NETFramework uninstall
       run: del $(& "${Env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -find MSBuild\\**\\Bin\\MSBuild.exe)
+    - name: install maui workloads
+      run: dotnet workload install maui
     - name: configure
       run: .\configure.bat
     - name: build in DEBUG mode
@@ -907,12 +913,12 @@ jobs:
     - linux22-github--dotnet-and-newmono
     - linux22-vanilla--stockmono-only
     - linux22-vanilla--newmono-only
-    - windows--dotnet-and-legacyFramework
+    - windows--dotnet8-and-legacyFramework
     - windows--legacyFramework-only
-    - windows--dotnet-only
+    - windows--dotnet8-only
     - macOS--dotnet8-and-mono
     - macOS--mono-only
-    - macOS--dotnet-only
+    - macOS--dotnet8-only
 
     runs-on: ubuntu-22.04
     steps:
@@ -985,12 +991,12 @@ jobs:
     - linux22-github--dotnet-and-newmono
     - linux22-vanilla--stockmono-only
     - linux22-vanilla--newmono-only
-    - windows--dotnet-and-legacyFramework
+    - windows--dotnet8-and-legacyFramework
     - windows--legacyFramework-only
-    - windows--dotnet-only
+    - windows--dotnet8-only
     - macOS--dotnet8-and-mono
     - macOS--mono-only
-    - macOS--dotnet-only
+    - macOS--dotnet8-only
 
     runs-on: ubuntu-22.04
     steps:
@@ -1050,7 +1056,30 @@ jobs:
   snap_alpha:
   
     needs:
-    - conventions
+    - linux24-github--dotnet-and-mono
+    - linux24-github--dotnet-and-newmono
+    - linux24-vanilla--stockmono-only
+    - linux24-vanilla--newmono-only
+    - linux24-vanilla--stockdotnet-only
+    - linux24-vanilla--stockdotnet-and-stockmono
+    - linux24-vanilla--stockdotnet-and-newmono
+    - linux26-github--dotnet-only
+    - linux26-github--dotnet-and-newmono
+    - linux26-vanilla--stockmono-only
+    - linux26-vanilla--newmono-only
+    - linux26-vanilla--stockdotnet-only
+    - linux26-vanilla--stockdotnet-and-stockmono
+    - linux26-vanilla--stockdotnet-and-newmono
+    - linux22-github--dotnet-and-mono
+    - linux22-github--dotnet-and-newmono
+    - linux22-vanilla--stockmono-only
+    - linux22-vanilla--newmono-only
+    - windows--dotnet8-and-legacyFramework
+    - windows--legacyFramework-only
+    - windows--dotnet8-only
+    - macOS--dotnet8-and-mono
+    - macOS--mono-only
+    - macOS--dotnet8-only
 
     runs-on: ubuntu-22.04
     steps:
