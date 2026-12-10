@@ -305,7 +305,7 @@
       <HintPath>..\..\packages\Nerdbank.Streams.2.10.69\lib\netstandard2.0\Nerdbank.Streams.dll</HintPath>
     </Reference>
     <Reference Include="Microsoft.Extensions.Logging.Abstractions">
-      <HintPath>..\..\packages\Microsoft.Extensions.Logging.Abstractions.6.0.0\lib\netstandard1.1\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
+      <HintPath>..\..\packages\Microsoft.Extensions.Logging.Abstractions.6.0.0\lib\netstandard2.0\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
     </Reference>
     <Reference Include="System.Diagnostics.DiagnosticSource">
       <HintPath>..\..\packages\System.Diagnostics.DiagnosticSource.7.0.2\lib\netstandard2.0\System.Diagnostics.DiagnosticSource.dll</HintPath>
@@ -321,9 +321,6 @@
     </Reference>
     <Reference Include="Microsoft.VisualStudio.Threading">
       <HintPath>..\..\packages\Microsoft.VisualStudio.Threading.17.7.35\lib\netstandard2.0\Microsoft.VisualStudio.Threading.dll</HintPath>
-    </Reference>
-    <Reference Include="Microsoft.VisualStudio.Threading.Analyzers">
-      <HintPath>..\..\packages\Microsoft.VisualStudio.Threading.Analyzers.17.7.35\lib\netstandard2.0\Microsoft.VisualStudio.Threading.dll</HintPath>
     </Reference>
     <Reference Include="Microsoft.VisualStudio.Validation">
       <HintPath>..\..\packages\Microsoft.VisualStudio.Validation.17.6.11\lib\netstandard2.0\Microsoft.VisualStudio.Validation.dll</HintPath>
@@ -759,4 +756,24 @@ There was a conflict between "System.Runtime, Version=4.1.0.0, Culture=neutral, 
     <!-- unfortunately MSBuildWarningsNotAsErrors doesn't work, maybe because we need to upgrade to newer .NET first, see https://github.com/dotnet/msbuild/pull/7309 -->
     <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
   </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Collections.Immutable">
+      <HintPath>..\..\packages\System.Collections.Immutable.7.0.0\lib\netstandard2.0\System.Collections.Immutable.dll</HintPath>
+    </Reference>
+    <Reference Include="JsonRpcSharp.Client">
+      <HintPath>..\..\packages\JsonRpcSharp.0.99.0--date20240303-0338.git-d673848\lib\netstandard2.0\JsonRpcSharp.Client.dll</HintPath>
+    </Reference>
+    <Reference Include="JsonRpcSharp.IpcClient">
+      <HintPath>..\..\packages\JsonRpcSharp.0.99.0--date20240303-0338.git-d673848\lib\netstandard2.0\JsonRpcSharp.IpcClient.dll</HintPath>
+    </Reference>
+    <Reference Include="JsonRpcSharp.TcpClient">
+      <HintPath>..\..\packages\JsonRpcSharp.0.99.0--date20240303-0338.git-d673848\lib\netstandard2.0\JsonRpcSharp.TcpClient.dll</HintPath>
+    </Reference>
+    <Reference Include="JsonRpcSharp.HttpClient">
+      <HintPath>..\..\packages\JsonRpcSharp.0.99.0--date20240303-0338.git-d673848\lib\netstandard2.0\JsonRpcSharp.HttpClient.dll</HintPath>
+    </Reference>
+    <Reference Include="JsonRpcSharp.WebSocketClient">
+      <HintPath>..\..\packages\JsonRpcSharp.0.99.0--date20240303-0338.git-d673848\lib\netstandard2.0\JsonRpcSharp.WebSocketClient.dll</HintPath>
+    </Reference>
+  </ItemGroup>
 </Project>
