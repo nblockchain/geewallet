@@ -4,14 +4,32 @@ open System
 open System.Net
 
 open NUnit.Framework
+open ElectrumSharp
 
-open GWallet.Backend
-open GWallet.Backend.UtxoCoin
+[<AutoOpen>]
+module ElectrumEnd2EndInternals =
+    let private requestIdRegex = Text.RegularExpressions.Regex "\"id\"\s*:\s*(\d+)"
+
+    // echoes the "id" of the given request inside a response template containing "{id}",
+    // because StreamJsonRpc drops (and eventually disconnects upon) responses whose id
+    // doesn't match the id it sent
+    let WithIdFromRequest (request: string) (responseTemplate: string): string =
+        let matchedId = requestIdRegex.Match request
+        let idStr =
+            if matchedId.Success then
+                matchedId.Groups.[1].Value
+            else
+                // StreamJsonRpc didn't send an id (shouldn't happen), any answer will be
+                // discarded anyway
+                "0"
+        responseTemplate.Replace("{id}", idStr)
 
 [<TestFixture>]
 type ElectrumEnd2End() =
-
-    member private __.CreateTestListener() =
+    // just to let the client get past the handshake that ElectrumSharp does on creation
+    let serverVersionResponse = "{\"id\":{id},\"jsonrpc\":\"2.0\",\"result\":[\"Fulcrum 2.1.1\",\"1.4\"]}"
+    
+    member private self.CreateTestListener() =
         let listener = new Sockets.TcpListener(IPAddress.IPv6Loopback, 0)
         listener.Server.SetSocketOption(Sockets.SocketOptionLevel.IPv6,
                                         Sockets.SocketOptionName.IPv6Only, false)
@@ -19,33 +37,77 @@ type ElectrumEnd2End() =
         let port = uint32 (listener.LocalEndpoint :?> IPEndPoint).Port
         listener, port
 
-    member private __.CreateStratumClient(port: uint32) =
-        let jsonRpcClient = JsonRpcTcpClient("localhost", port)
-        StratumClient(jsonRpcClient)
+    member private self.CreateElectrumSharpClient(port: uint32) =
+        Electrum.CreateClient (IPAddress.IPv6Loopback.ToString()) port (TimeSpan.FromSeconds 30.0) "geewallet"
 
-    [<Test>]
-    // test for bug https://github.com/nblockchain/geewallet/issues/316
-    member __.``hitting the NRE reported by the user``() =
-        let fakeResponse = "{\"jsonrpc\":\"2.0\",\"method\":\"blockchain.relayfee\"" + String.replicate 511 " " + "\n}"
-
-        let listener, port = __.CreateTestListener()
-
-        let serverAsync = async {
+    // emulates the server side of one electrum connection: reads requests and answers each of them
+    // with the fake response template returned by the given function, until the client disconnects
+    member private self.FakeServerConnection 
+        (listener: Sockets.TcpListener)
+        (respond: string -> Option<string>) =
+        async {
             let! client = listener.AcceptTcpClientAsync() |> Async.AwaitTask
             use stream = client.GetStream()
             use reader = new System.IO.StreamReader(stream)
-            let! _request = reader.ReadLineAsync() |> Async.AwaitTask
             use writer = new System.IO.StreamWriter(stream)
             writer.AutoFlush <- true
-            do! writer.WriteLineAsync(fakeResponse) |> Async.AwaitTask
+            let mutable clientDisconnected = false
+            while not clientDisconnected do
+                let! request = reader.ReadLineAsync() |> Async.AwaitTask
+                if isNull request then
+                    clientDisconnected <- true
+                else
+                    match respond request with
+                    | Some responseTemplate ->
+                        let response = WithIdFromRequest request responseTemplate
+                        do! writer.WriteLineAsync(response) |> Async.AwaitTask
+                    | None ->
+                        Console.Error.WriteLine (sprintf "Fake electrum server doesn't know how to answer this request: %s" request)
         }
-        let _serverTask = serverAsync |> Async.StartAsTask
+
+    // emulates a whole electrum server, connection by connection (ElectrumSharp opens a new TCP
+    // connection per request), until the given listener is stopped
+    member private self.RunFakeServer
+        (listener: Sockets.TcpListener)
+        (shutdownRequested: Threading.CancellationToken)
+        (respond: string -> Option<string>) =
+        async {
+            try
+                while true do
+                    do! self.FakeServerConnection listener respond
+            with
+            | _ when shutdownRequested.IsCancellationRequested ->
+                // the listener was deliberately stopped by the test, nothing to report
+                ()
+            | ex -> Console.Error.WriteLine (sprintf "Server Error: %s" (ex.ToString()))
+        }
+        |> Async.StartAsTask
+
+    [<Test>]
+    // test for bug https://github.com/nblockchain/geewallet/issues/316
+    member self.``hitting the NRE reported by the user``() =
+        let fakeResponse =
+            "{\"jsonrpc\":\"2.0\",\"method\":\"blockchain.relayfee\"" +
+            String.replicate 511 " " +
+            "\n}"
+
+        let listener, port = self.CreateTestListener()
+
+        let respondToRequest (request: string) =
+            if request.Contains "server.version" then
+                Some serverVersionResponse
+            else
+                Some fakeResponse
+
+        use shutdown = new Threading.CancellationTokenSource()
+        let serverTask = self.RunFakeServer listener shutdown.Token respondToRequest
+
         let mutable response: Option<BlockchainScriptHashGetBalanceResult> = None
 
         let ex =
             try
-                let stratumClient = __.CreateStratumClient(port)
                 async {
+                    let! stratumClient = self.CreateElectrumSharpClient port
                     let! res = stratumClient.BlockchainScriptHashGetBalance "someaddress"
                     response <- Some res
                 }
@@ -54,84 +116,74 @@ type ElectrumEnd2End() =
                 None
             with
             | exn -> Some exn
+
         match ex, response with
         | Some ex, _ ->
-            let responseType = "BlockchainScriptHashGetBalance"
-            let jsonFragmentInResponse = "blockchain.relayfee"
             let exceptionTypeName = ex.GetType().Name
 
-            Assert.That(
-                ex.Message.Contains responseType,
-                sprintf
-                    "Exception received (of type %s) didn't contain response type '%s' that the JSON has to conform to"
-                    exceptionTypeName
-                    responseType
-            )
-            Assert.That(
-                ex.Message.Contains jsonFragmentInResponse,
-                sprintf
-                    "Exception received (of type %s) didn't contain original JSON fragment '%s'"
-                    exceptionTypeName
-                    jsonFragmentInResponse
-            )
             let properlyTypedException =
                 (exceptionTypeName <> "Exception") &&
                 (not (exceptionTypeName.StartsWith "NullReference"))
             Assert.That(
                 properlyTypedException,
-                Is.True
+                Is.True,
+                sprintf
+                    "Exception received (of type %s) must be a specific communication error, not a NullReferenceException"
+                    exceptionTypeName
+            )
+            Assert.That(
+                ex :? CommunticationFailedException,
+                Is.True,
+                sprintf
+                    "Exception received (of type %s) should be an ElectrumSharp CommunticationFailedException, message: %s"
+                    exceptionTypeName
+                    ex.Message
             )
         | None, None -> Assert.Fail "Impossible to get no response and no exception"
         | None, Some res ->
             Assert.Fail (
                 sprintf
-                    "Should have failed, but we got a response with this Id: %s"
-                    (res.Id.ToString())
+                    "Should have failed, but we got a response with this Confirmed balance: %s"
+                    (res.Confirmed.ToString())
             )
 
+        listener.Stop()
+        shutdown.Cancel()
+        serverTask.Wait 5000 |> ignore
+
     [<Test>]
-    member __.``End2End test of a correct interaction returning balance successfully``() =
-        let balanceResponse = "{\"id\": 0, \"result\": {\"confirmed\": 12345, \"unconfirmed\": 6789}}"
-        let serverVersionResponse = "{\"id\":0,\"jsonrpc\":\"2.0\",\"result\":[\"Fulcrum 2.1.1\",\"1.4\"]}"
+    member self.``End2End test of a correct interaction returning balance successfully``() =
+        let balanceResponse = "{\"id\":{id}, \"result\": {\"confirmed\": 12345, \"unconfirmed\": 6789}}"
 
-        let listener, port = __.CreateTestListener()
+        let listener, port = self.CreateTestListener()
 
-        let serverAsync = async {
-            try
-                let! firstClient = listener.AcceptTcpClientAsync() |> Async.AwaitTask
-                use firstStream = firstClient.GetStream()
-                use firstReader = new System.IO.StreamReader(firstStream)
-                let! _firstRequest = firstReader.ReadLineAsync() |> Async.AwaitTask
-                use firstWriter = new System.IO.StreamWriter(firstStream)
-                firstWriter.AutoFlush <- true
-                do! firstWriter.WriteLineAsync(serverVersionResponse) |> Async.AwaitTask
+        let respondToRequest (request: string) =
+            if request.Contains "server.version" then
+                Some serverVersionResponse
+            elif request.Contains "blockchain.scripthash.get_balance" then
+                Some balanceResponse
+            else
+                None
 
-                let! secondClient = listener.AcceptTcpClientAsync() |> Async.AwaitTask
-                use secondStream = secondClient.GetStream()
-                use secondReader = new System.IO.StreamReader(secondStream)
-                let! _secondRequest = secondReader.ReadLineAsync() |> Async.AwaitTask
-                use secondWriter = new System.IO.StreamWriter(secondStream)
-                secondWriter.AutoFlush <- true
-                do! secondWriter.WriteLineAsync(balanceResponse) |> Async.AwaitTask
-            with
-            | ex -> Console.Error.WriteLine (sprintf "Server Error: %s" (ex.ToString()))
-        }
-        let serverTask = serverAsync |> Async.StartAsTask
+        use shutdown = new Threading.CancellationTokenSource()
+        let serverTask = self.RunFakeServer listener shutdown.Token respondToRequest
 
-        let stratumClient = __.CreateStratumClient(port)
+        let electrumSharpClientJob = self.CreateElectrumSharpClient(port)
 
         try
             async {
-                let! version = stratumClient.ServerVersion "geewallet" (Version "1.4")
+                let! electrumSharpClient = electrumSharpClientJob
+                let! version = electrumSharpClient.ServerVersion "geewallet" (Version "1.4")
                 Assert.That(version, Is.EqualTo(Version "1.4"),
                     sprintf "Expected protocol version 1.4 but got %s" (version.ToString()))
-                let! balance = stratumClient.BlockchainScriptHashGetBalance "someaddress"
-                Assert.That(balance.Result.Confirmed, Is.EqualTo(12345L),
-                    sprintf "Expected confirmed balance 12345 but got %d" balance.Result.Confirmed)
-                Assert.That(balance.Result.Unconfirmed, Is.EqualTo(6789L),
-                    sprintf "Expected unconfirmed balance 6789 but got %d" balance.Result.Unconfirmed)
+                let! balance = electrumSharpClient.BlockchainScriptHashGetBalance "someaddress"
+                Assert.That(balance.Confirmed, Is.EqualTo(12345L),
+                    sprintf "Expected confirmed balance 12345 but got %d" balance.Confirmed)
+                Assert.That(balance.Unconfirmed, Is.EqualTo(6789L),
+                    sprintf "Expected unconfirmed balance 6789 but got %d" balance.Unconfirmed)
             }
             |> Async.RunSynchronously
         finally
+            shutdown.Cancel()
             listener.Stop()
-            serverTask.Wait(1000) |> ignore
+            serverTask.Wait 5000 |> ignore
