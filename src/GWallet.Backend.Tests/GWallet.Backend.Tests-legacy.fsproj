@@ -60,7 +60,6 @@
     <Compile Include="ParallelizationAndOptimization.fs" />
     <Compile Include="AsyncCancellation.fs" />
     <Compile Include="Shuffling.fs" />
-    <Compile Include="StratumParsing.fs" />
     <Compile Include="ElectrumEnd2End.fs" />
     <Content Include="packages.config" />
     <EmbeddedResource Include="data\signedAndFormattedBtcTransaction.json" />
