@@ -879,6 +879,10 @@ jobs:
         path: ./*.snap
 
     - name: Upload snap package to Snap Store
+
+      # Snap Store publishing is disabled; CI keeps the snap as an artifact only
+      if: false
+
       env:
         SNAPCRAFT_LOGIN: ${{ secrets.SNAPCRAFT_LOGIN }}
       run: |
