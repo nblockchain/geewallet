@@ -111,7 +111,9 @@ let gitTag =
 
         ciTag
 
-if not (snapFile.FullName.Contains gitTag) then
+// Snap filenames are <name>_<version>_<arch>.snap. Unlike the tag, the Snap version retains .0.
+let snapVersion = snapFile.Name.Split '_' |> Array.tryItem 1
+if snapVersion <> Some(gitTag + ".0") then
     failwithf "Git tag (%s) doesn't match version in snap package file name (%s)"
         gitTag
         snapFile.FullName
