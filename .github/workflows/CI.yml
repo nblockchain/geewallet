@@ -959,16 +959,32 @@ jobs:
         path: artifacts/nuget/gwallet.*.nupkg
         if-no-files-found: error
 
+  nuget_publish:
+    needs: nuget_pkg
+    if: >-
+      github.repository == 'nblockchain/geewallet' && github.event_name == 'push' &&
+      (github.ref == 'refs/heads/stable' || github.ref_type == 'tag')
+    runs-on: ubuntu-24.04
+    environment: nuget.org
+    permissions:
+      id-token: write
+
+    steps:
+    - name: Download the tested NuGet package
+      uses: actions/download-artifact@v4
+      with:
+        name: gwallet-nupkg
+        path: artifacts/nuget
+
+    - name: Log in to NuGet.org with Trusted Publishing
+      uses: NuGet/login@v1
+      id: nuget_login
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
     - name: Publish gwallet to nuget.org
-      if: >-
-        github.repository == 'nblockchain/geewallet' && github.event_name == 'push' &&
-        (github.ref == 'refs/heads/stable' || github.ref_type == 'tag')
       env:
-        NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-      run: |
-        if [[ -z "$NUGET_API_KEY" ]]; then
-          echo "Set the NUGET_API_KEY repository secret to publish gwallet" >&2
-          exit 1
-        fi
-        dotnet nuget push 'artifacts/nuget/gwallet.*.nupkg' \
-          --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+        NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
+      run: >-
+        dotnet nuget push 'artifacts/nuget/gwallet.*.nupkg'
+        --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
