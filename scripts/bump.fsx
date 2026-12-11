@@ -51,6 +51,7 @@ let filesToBumpFullVersion: seq<string> =
     Seq.append filesToBumpMiniVersion [
         "src/GWallet.Backend/GWallet.Backend.fsproj"
         "src/GWallet.Backend/Properties/CommonAssemblyInfo.fs"
+        "src/GWallet.Frontend.Console/GWallet.Frontend.Console.fsproj"
         "snap/snapcraft.yaml"
     ]
 

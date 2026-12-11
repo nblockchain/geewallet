@@ -885,3 +885,32 @@ jobs:
         sudo apt update
         sudo DEBIAN_FRONTEND=noninteractive apt install --yes fsharp
         ./scripts/snap_release.sh
+
+  nuget_pkg:
+    needs:
+    - conventions
+
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v5
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v5
+      with:
+        # Regular console builds target .NET 6, but the tool targets .NET 10.
+        # The smoke test uses dnx, which was introduced in the .NET 10 SDK.
+        dotnet-version: '10.0.x'
+
+    - name: Pack gwallet .NET tool
+      run: >-
+        dotnet pack src/GWallet.Frontend.Console/GWallet.Frontend.Console.fsproj
+        --configuration Release -p:BuildDotnetTool=true --output artifacts/nuget
+
+    - name: Test gwallet with dnx
+      run: dnx gwallet --yes --source "$PWD/artifacts/nuget" -- --version
+
+    - uses: actions/upload-artifact@v4
+      name: Upload NuGet package as artifact
+      with:
+        name: gwallet-nupkg
+        path: artifacts/nuget/gwallet.*.nupkg
+        if-no-files-found: error
