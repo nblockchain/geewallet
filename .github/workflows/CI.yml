@@ -900,13 +900,50 @@ jobs:
         # The smoke test uses dnx, which was introduced in the .NET 10 SDK.
         dotnet-version: '10.0.x'
 
+    - name: Determine NuGet package version
+      id: nuget_version
+      env:
+        DOTNET_NOLOGO: 'true'
+      run: |
+        # Read the project's version without building it.
+        version=$(dotnet msbuild src/GWallet.Frontend.Console/GWallet.Frontend.Console.fsproj \
+          -p:BuildDotnetTool=true -getProperty:PackageVersion)
+        # The project and release tags use four numeric parts, e.g. 0.80.447.0.
+        if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+          echo "Expected a four-part project version, got: $version" >&2
+          exit 1
+        fi
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          if [[ "$GITHUB_REF_NAME" != "$version" ]]; then
+            echo "Git tag ($GITHUB_REF_NAME) does not match the project's package version ($version)" >&2
+            exit 1
+          fi
+        elif [[ "$GITHUB_REF" == refs/heads/stable ]]; then
+          version=$(dotnet fsi --quiet --exec scripts/nuget_prerelease_version.fsx "$version")
+          # Fsdk drops a trailing .0 and appends a prerelease suffix,
+          # e.g. 0.80.447--date20261211-1107.git-e5e456e.
+          if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){2,3}-[0-9A-Za-z.-]+$ ]]; then
+            echo "Invalid NuGet prerelease version: $version" >&2
+            exit 1
+          fi
+        fi
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
     - name: Pack gwallet .NET tool
-      run: >-
-        dotnet pack src/GWallet.Frontend.Console/GWallet.Frontend.Console.fsproj
-        --configuration Release -p:BuildDotnetTool=true --output artifacts/nuget
+      env:
+        PACKAGE_VERSION: ${{ steps.nuget_version.outputs.version }}
+      run: |
+        version_args=()
+        if [[ "$GITHUB_REF" == refs/heads/stable ]]; then
+          version_args+=("-p:PackageVersion=$PACKAGE_VERSION")
+        fi
+        dotnet pack src/GWallet.Frontend.Console/GWallet.Frontend.Console.fsproj \
+          --configuration Release -p:BuildDotnetTool=true --output artifacts/nuget "${version_args[@]}"
 
     - name: Test gwallet with dnx
-      run: dnx gwallet --yes --source "$PWD/artifacts/nuget" -- --version
+      env:
+        PACKAGE_VERSION: ${{ steps.nuget_version.outputs.version }}
+      run: dnx gwallet --yes --source "$PWD/artifacts/nuget" --version "$PACKAGE_VERSION" -- --version
 
     - uses: actions/upload-artifact@v4
       name: Upload NuGet package as artifact
@@ -914,3 +951,17 @@ jobs:
         name: gwallet-nupkg
         path: artifacts/nuget/gwallet.*.nupkg
         if-no-files-found: error
+
+    - name: Publish gwallet to nuget.org
+      if: >-
+        github.repository == 'nblockchain/geewallet' && github.event_name == 'push' &&
+        (github.ref == 'refs/heads/stable' || github.ref_type == 'tag')
+      env:
+        NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      run: |
+        if [[ -z "$NUGET_API_KEY" ]]; then
+          echo "Set the NUGET_API_KEY repository secret to publish gwallet" >&2
+          exit 1
+        fi
+        dotnet nuget push 'artifacts/nuget/gwallet.*.nupkg' \
+          --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
