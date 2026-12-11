@@ -28,16 +28,19 @@ let suppliedVersion =
             Environment.Exit 1
             failwith "Unreachable"
         else
-            let full = Version(args.Head)
-            if not (IsStable full.Build) then
-                Console.Error.WriteLine "Mini-version (previous-to-last number, e.g. 2 in 0.1.2.3) should be an even (stable) number"
+            match Version.TryParse(args.Head) with
+            // System.Version uses -1 for an omitted component.
+            | true, version when version.Build >= 0 && version.Revision = -1 ->
+                if not (IsStable version.Build) then
+                    Console.Error.WriteLine "Mini-version (e.g. 2 in 0.1.2) should be an even (stable) number"
+                    Environment.Exit 2
+                    failwith "Unreachable"
+                // The Microsoft Store requires the fourth component of UWP package versions to be zero.
+                Some(Version(version.Major, version.Minor, version.Build, 0))
+            | _ ->
+                Console.Error.WriteLine "Expected a three-part release version like 0.1.2, without a revision"
                 Environment.Exit 2
                 failwith "Unreachable"
-            if full.Revision <> 0 then
-                Console.Error.WriteLine "Revision number (last number, e.g. 3 in 0.1.2.3) should be zero (UWP restrictions...)"
-                Environment.Exit 2
-                failwith "Unreachable"
-            Some full
     else
         None
 
@@ -104,7 +107,9 @@ let Replace file fromStr toStr =
 
 let Bump(toStable: bool): Version*Version =
     let fullVersion = Misc.GetCurrentVersion(rootDir)
-    let androidVersion = fullVersion.Build // 0.1.2.3 -> 2
+    if fullVersion.Revision <> 0 then
+        failwithf "Expected the current version to have a zero revision, got %O" fullVersion
+    let androidVersion = fullVersion.Build // 0.1.2.0 -> 2
 
     if toStable && IsStable androidVersion then
         failwith "bump script expects you to be in unstable version currently, but we found a stable"
@@ -171,19 +176,22 @@ let GitTag (newFullVersion: Version) =
     if not (IsStable newFullVersion.Build) then
         failwith "something is wrong, this script should tag only even(stable) mini-versions, not odd(unstable) ones"
 
+    // Keep the zero revision in assembly versions, but leave it out of the Git tag.
+    let tag = newFullVersion.ToString(3)
     let gitDeleteTag =
         {
             Command = "git"
-            Arguments = sprintf "tag --delete %s" (newFullVersion.ToString())
+            Arguments = sprintf "tag --delete %s" tag
         }
     Process.Execute (gitDeleteTag,
                      Echo.Off) |> ignore
     let gitCreateTag =
         {
             Command = "git"
-            Arguments = sprintf "tag %s" (newFullVersion.ToString())
+            Arguments = sprintf "tag %s" tag
         }
     Process.Execute(gitCreateTag, Echo.Off).UnwrapDefault() |> ignore<string>
+    tag
 
 
 let GitDiff() =
@@ -264,7 +272,7 @@ Console.WriteLine "Bumping..."
 RunUpdateServers()
 let fullUnstableVersion,newFullStableVersion = Bump true
 GitCommit fullUnstableVersion newFullStableVersion
-GitTag newFullStableVersion
+let releaseTag = GitTag newFullStableVersion
 
 Console.WriteLine (sprintf "Version bumped to %s."
                            (newFullStableVersion.ToString()))
@@ -280,5 +288,5 @@ GitCommit fullStableVersion newFullUnstableVersion
 Console.WriteLine (
     sprintf
         "Version bumping finished. Remember to push via `./scripts/push.sh %s`"
-        (newFullStableVersion.ToString ())
+        releaseTag
 )
