@@ -984,7 +984,7 @@ jobs:
   nuget_publish_gwallet:
     name: Publish gwallet to NuGet.org
     needs: nuget_pkg
-    if: >-
+    if: &nuget_publish_condition >-
       github.repository == 'nblockchain/geewallet' && github.event_name == 'push' &&
       (github.ref == 'refs/heads/stable' || github.ref_type == 'tag')
     runs-on: ubuntu-24.04
@@ -1018,7 +1018,7 @@ jobs:
   nuget_publish_backend:
     name: Publish GWallet.Backend to NuGet.org
     needs: nuget_pkg
-    if: github.repository == 'nblockchain/geewallet' && github.event_name == 'push'
+    if: *nuget_publish_condition
     runs-on: ubuntu-24.04
     environment: nuget.org
     permissions:
