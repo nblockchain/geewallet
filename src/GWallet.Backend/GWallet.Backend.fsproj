@@ -11,6 +11,18 @@
     <FileVersion>0.80.447.0</FileVersion>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <PackageId>GWallet.Backend</PackageId>
+    <Authors>NBlockchain</Authors>
+    <Description>The .NET Standard backend library for the geewallet cryptocurrency wallet.</Description>
+    <PackageProjectUrl>https://github.com/nblockchain/geewallet</PackageProjectUrl>
+    <PackageLicenseFile>LICENCE.txt</PackageLicenseFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\LICENCE.txt" Pack="true" PackagePath="" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="Properties\CommonAssemblyInfo.fs" />
     <Compile Include="Properties\AssemblyInfo.fs" />

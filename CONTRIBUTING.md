@@ -10,14 +10,16 @@ and our [Dev Roadmap](docs/DevRoadmap.md).
 
 ## NuGet publishing setup
 
-`gwallet` is published via [NuGet Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
-from tag pushes and pushes to `stable` in `nblockchain/geewallet`. To enable it:
+The `gwallet` tool and the `GWallet.Backend` .NET Standard 2.0 library are
+published via [NuGet Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) from tag pushes and pushes to `stable`. To
+configure it for a new user to be able to publish the package(s):
 
-1. Create the `nuget.org` GitHub Actions environment and set its `NUGET_USER`
-   secret to your NuGet.org profile name (not your email address).
-2. In NuGet.org, add a Trusted Publishing policy under **Federated Credentials**
+1. In the `nuget.org` GitHub Actions environment, set `NUGET_USER` to the
+   NuGet.org profile name (not the email address) of an account authorized to
+   publish both packages.
+2. In NuGet.org, configure Trusted Publishing under **Federated Credentials**
    with repository owner `nblockchain`, repository `geewallet`, workflow file
-   `CI.yml`, and environment `nuget.org`. Scope the policy to `gwallet` and allow
-   publishing new versions (and new packages for the initial upload).
+   `CI.yml`, and environment `nuget.org`. Allow publishing new versions of
+   both `gwallet` and `GWallet.Backend`.
 
 No long-lived `NUGET_API_KEY` secret is needed.
