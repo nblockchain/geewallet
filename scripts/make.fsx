@@ -196,10 +196,8 @@ let BuildScripts() =
 // The build sometimes fails for transient reasons, e.g. the legacy (mono/xbuild)
 // F# compiler crashing at random with a mono runtime FailFast ("non-IL or
 // abstract method with non-zero RVA", SIGABRT...), or 'dotnet build' dying with
-// an "Internal CLR error. (0x80131506)". These are not deterministic errors, so
-// when the build output matches one of the key strings below, we retry the build
-// exactly once (and only once: a real compilation error must fail fast, and
-// retrying a flaky crash that just repeats it would only double the CI time).
+// an "Internal CLR error. (0x80131506)". Retry once when the output matches
+// a known crash signature, since these failures can be transient.
 let IsTransientBuildFailure (output: string): bool =
     let transientErrorSignatures =
         [
@@ -212,6 +210,8 @@ let IsTransientBuildFailure (output: string): bool =
             // the CLR itself bailing out (e.g. 'dotnet build', see above)
             "Internal CLR error"
             "Fatal error"
+            // MSBuild may report only the F# compiler subprocess's abort (134 = 128 + SIGABRT on Linux).
+            "error MSB6006: \"dotnet\" exited with code 134."
 #endif
         ]
     transientErrorSignatures |> List.exists (fun signature -> output.Contains signature)
