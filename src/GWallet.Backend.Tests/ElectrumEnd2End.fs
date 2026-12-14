@@ -25,6 +25,9 @@ module ElectrumEnd2EndInternals =
         responseTemplate.Replace("{id}", idStr)
 
 [<TestFixture>]
+#if LEGACY_FRAMEWORK
+[<Ignore("These tests hang on legacy platform")>]
+#endif
 type ElectrumEnd2End() =
     // just to let the client get past the handshake that ElectrumSharp does on creation
     let serverVersionResponse = "{\"id\":{id},\"jsonrpc\":\"2.0\",\"result\":[\"Fulcrum 2.1.1\",\"1.4\"]}"
