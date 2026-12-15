@@ -7,7 +7,7 @@ open NUnit.Framework
 open ElectrumSharp
 
 [<AutoOpen>]
-module ElectrumEnd2EndInternals =
+module internal ElectrumEnd2EndInternals =
     let private requestIdRegex = Text.RegularExpressions.Regex "\"id\"\s*:\s*(\d+)"
 
     // echoes the "id" of the given request inside a response template containing "{id}",
@@ -24,24 +24,30 @@ module ElectrumEnd2EndInternals =
                 "0"
         responseTemplate.Replace("{id}", idStr)
 
-[<TestFixture>]
-#if LEGACY_FRAMEWORK
-[<Ignore("These tests hang on legacy platform")>]
-#endif
-type ElectrumEnd2End() =
-    // just to let the client get past the handshake that ElectrumSharp does on creation
-    let serverVersionResponse = "{\"id\":{id},\"jsonrpc\":\"2.0\",\"result\":[\"Fulcrum 2.1.1\",\"1.4\"]}"
-    
-    member private self.CreateTestListener() =
-        let listener = new Sockets.TcpListener(IPAddress.IPv6Loopback, 0)
-        listener.Server.SetSocketOption(Sockets.SocketOptionLevel.IPv6,
-                                        Sockets.SocketOptionName.IPv6Only, false)
-        listener.Start()
-        let port = uint32 (listener.LocalEndpoint :?> IPEndPoint).Port
-        listener, port
+type private FakeServer() =
+    // emulates a whole electrum server, connection by connection (ElectrumSharp opens a new TCP
+    // connection per request), until the given listener is stopped
+    static member internal Run
+        (listener: Sockets.TcpListener)
+        (shutdownRequested: Threading.CancellationToken)
+        (respond: string -> Option<string>) =
+        let server = FakeServer()
+        
+        async {
+            try
+                while true do
+                    do! server.FakeServerConnection listener respond
+            with
+            | _ when shutdownRequested.IsCancellationRequested ->
+                // the listener was deliberately stopped by the test, nothing to report
+                ()
+            | ex -> Console.Error.WriteLine (sprintf "Server Error: %s" (ex.ToString()))
+        }
+        |> Fsdk.FSharpUtil.WithTimeout(TimeSpan.FromSeconds 5.0)
+        |> Async.Ignore
+        |> Async.StartImmediate
 
-    member private self.CreateElectrumSharpClient(port: uint32) =
-        Electrum.CreateClient (IPAddress.IPv6Loopback.ToString()) port (TimeSpan.FromSeconds 30.0) "geewallet"
+        server
 
     // emulates the server side of one electrum connection: reads requests and answers each of them
     // with the fake response template returned by the given function, until the client disconnects
@@ -68,23 +74,24 @@ type ElectrumEnd2End() =
                         Console.Error.WriteLine (sprintf "Fake electrum server doesn't know how to answer this request: %s" request)
         }
 
-    // emulates a whole electrum server, connection by connection (ElectrumSharp opens a new TCP
-    // connection per request), until the given listener is stopped
-    member private self.RunFakeServer
-        (listener: Sockets.TcpListener)
-        (shutdownRequested: Threading.CancellationToken)
-        (respond: string -> Option<string>) =
-        async {
-            try
-                while true do
-                    do! self.FakeServerConnection listener respond
-            with
-            | _ when shutdownRequested.IsCancellationRequested ->
-                // the listener was deliberately stopped by the test, nothing to report
-                ()
-            | ex -> Console.Error.WriteLine (sprintf "Server Error: %s" (ex.ToString()))
-        }
-        |> Async.StartAsTask
+[<TestFixture>]
+#if LEGACY_FRAMEWORK
+[<Ignore("These tests hang on legacy platform")>]
+#endif
+type ElectrumEnd2End() =
+    // just to let the client get past the handshake that ElectrumSharp does on creation
+    let serverVersionResponse = "{\"id\":{id},\"jsonrpc\":\"2.0\",\"result\":[\"Fulcrum 2.1.1\",\"1.4\"]}"
+    
+    member private self.CreateTestListener() =
+        let listener = new Sockets.TcpListener(IPAddress.IPv6Loopback, 0)
+        listener.Server.SetSocketOption(Sockets.SocketOptionLevel.IPv6,
+                                        Sockets.SocketOptionName.IPv6Only, false)
+        listener.Start()
+        let port = uint32 (listener.LocalEndpoint :?> IPEndPoint).Port
+        listener, port
+
+    member private self.CreateElectrumSharpClient(port: uint32) =
+        Electrum.CreateClient (IPAddress.IPv6Loopback.ToString()) port (TimeSpan.FromSeconds 30.0) "geewallet"   
 
     [<Test>]
     // test for bug https://github.com/nblockchain/geewallet/issues/316
@@ -103,7 +110,7 @@ type ElectrumEnd2End() =
                 Some fakeResponse
 
         use shutdown = new Threading.CancellationTokenSource()
-        let serverTask = self.RunFakeServer listener shutdown.Token respondToRequest
+        let _server = FakeServer.Run listener shutdown.Token respondToRequest
 
         let mutable response: Option<BlockchainScriptHashGetBalanceResult> = None
 
@@ -152,7 +159,6 @@ type ElectrumEnd2End() =
 
         listener.Stop()
         shutdown.Cancel()
-        serverTask.Wait 5000 |> ignore
 
     [<Test>]
     member self.``End2End test of a correct interaction returning balance successfully``() =
@@ -169,7 +175,7 @@ type ElectrumEnd2End() =
                 None
 
         use shutdown = new Threading.CancellationTokenSource()
-        let serverTask = self.RunFakeServer listener shutdown.Token respondToRequest
+        let _server = FakeServer.Run listener shutdown.Token respondToRequest
 
         let electrumSharpClientJob = self.CreateElectrumSharpClient(port)
 
@@ -189,4 +195,3 @@ type ElectrumEnd2End() =
         finally
             shutdown.Cancel()
             listener.Stop()
-            serverTask.Wait 5000 |> ignore
