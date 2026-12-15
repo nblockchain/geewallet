@@ -207,6 +207,8 @@ module Server =
         | Some rpcResponseEx ->
             if not (isNull rpcResponseEx.RpcError) then
                 match rpcResponseEx.RpcError.Code with
+                | 0 when rpcResponseEx.RpcError.Message = "Error: getaddrinfo ENOENT localhost" ->
+                    raise <| ServerMisconfiguredException(exMsg, rpcResponseEx)
                 | a when a = int RpcErrorCode.JackOfAllTradesErrorCode ->
                     if not (err32kPossibleMessages.Any (fun msg -> rpcResponseEx.RpcError.Message.ToLowerInvariant().Contains (msg.ToLowerInvariant()))) then
                         let possibleErrMessages =
