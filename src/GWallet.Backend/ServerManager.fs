@@ -169,6 +169,7 @@ module ServerManager =
             File.WriteAllText(ServerRegistry.ServersEmbeddedResourceFileName, serversInJson)
 
     let UpdateServersStats () =
+        let updateServersTimeout = TimeSpan.FromMinutes 15.0
         let jobs = seq {
             for currency in Currency.GetAll() do
 
@@ -179,9 +180,14 @@ module ServerManager =
                     | None -> ()
                     | Some job -> yield job
         }
-        Async.Parallel jobs
-        |> Async.RunSynchronously
-        |> ignore<array<unit>>
+        let results =
+            Async.Parallel jobs
+            |> Fsdk.FSharpUtil.WithTimeout updateServersTimeout
+            |> Async.RunSynchronously
+        match results with
+        | Some _ -> ()
+        | None ->
+            failwith "UpdateServersStats job timed out."
 
         UpdateBaseline()
 
