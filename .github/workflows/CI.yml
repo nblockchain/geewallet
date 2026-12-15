@@ -785,10 +785,10 @@ jobs:
     - name: integration tests
       run: make update-servers
 
-  conventions:
+  pre-conventions:
     runs-on: ubuntu-22.04
-    container:
-      image: "ubuntu:22.04"
+    outputs:
+      tag: ${{ steps.image.outputs.tag }}
     needs:
     - linux24-github--dotnet-and-mono
     - linux24-github--dotnet-and-newmono
@@ -814,19 +814,24 @@ jobs:
     - macOS--dotnet-and-mono
     - macOS--mono-only
     - macOS--dotnet-only
+    steps:
+    - name: Calculate the upstream base image tag
+      id: image
+      run: |
+        curl --fail --silent --show-error --location --output Dockerfile.base https://raw.githubusercontent.com/tarsgate/conventions/master/Dockerfile.base
+        md5sum Dockerfile.base | awk '{print "tag=" $1}' >> "$GITHUB_OUTPUT"
+
+  conventions:
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/tarsgate/conventions-ci:${{ needs.pre-conventions.outputs.tag }}
+    needs:
+    - pre-conventions
 
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Install dependencies of commitlint
-      run: |
-        which sudo 2>/dev/null || (apt update && apt install --yes sudo)
-        sudo apt update
-
-        sudo DEBIAN_FRONTEND=noninteractive apt install --yes git npm curl
-        sudo npm install --global n
-        sudo n lts
     # workaround for https://github.com/actions/runner/issues/2033
     - name: ownership workaround
       run: git config --global --add safe.directory '*'
