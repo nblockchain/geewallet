@@ -24,7 +24,23 @@ module internal ElectrumEnd2EndInternals =
                 "0"
         responseTemplate.Replace("{id}", idStr)
 
+type private RequestAndResponse =
+    {
+        Request: string
+        Response: string
+    }
+
+type private Session =
+    {
+        Requests: ResizeArray<RequestAndResponse>
+    }
+    static member Empty = { Requests = ResizeArray() }
+
 type private FakeServer() =
+    let sessions = ResizeArray()
+
+    member self.Sessions = sessions.ToArray()
+
     // emulates a whole electrum server, connection by connection (ElectrumSharp opens a new TCP
     // connection per request), until the given listener is stopped
     static member internal Run
@@ -61,6 +77,7 @@ type private FakeServer() =
             use writer = new System.IO.StreamWriter(stream)
             writer.AutoFlush <- true
             let mutable clientDisconnected = false
+            let session = Session.Empty
             while not clientDisconnected do
                 let! request = reader.ReadLineAsync() |> Async.AwaitTask
                 if isNull request then
@@ -70,8 +87,10 @@ type private FakeServer() =
                     | Some responseTemplate ->
                         let response = WithIdFromRequest request responseTemplate
                         do! writer.WriteLineAsync(response) |> Async.AwaitTask
+                        session.Requests.Add { Request = request; Response = response }
                     | None ->
                         Console.Error.WriteLine (sprintf "Fake electrum server doesn't know how to answer this request: %s" request)
+            sessions.Add session
         }
 
 [<TestFixture>]
@@ -190,6 +209,45 @@ type ElectrumEnd2End() =
                     sprintf "Expected confirmed balance 12345 but got %d" balance.Confirmed)
                 Assert.That(balance.Unconfirmed, Is.EqualTo(6789L),
                     sprintf "Expected unconfirmed balance 6789 but got %d" balance.Unconfirmed)
+            }
+            |> Async.RunSynchronously
+        finally
+            shutdown.Cancel()
+            listener.Stop()
+
+    [<Test>]
+    member self.``ElectrumSharp sends server version before each request in a single session``() =
+        let balanceResponse = "{\"id\":{id}, \"result\": {\"confirmed\": 12345, \"unconfirmed\": 6789}}"
+
+        let listener, port = self.CreateTestListener()
+
+        let respondToRequest (request: string) =
+            if request.Contains "server.version" then
+                Some serverVersionResponse
+            elif request.Contains "blockchain.scripthash.get_balance" then
+                Some balanceResponse
+            else
+                None
+
+        use shutdown = new Threading.CancellationTokenSource()
+        let server = FakeServer.Run listener shutdown.Token respondToRequest
+
+        let electrumSharpClientJob = self.CreateElectrumSharpClient(port)
+
+        try
+            async {
+                let! electrumSharpClient = electrumSharpClientJob
+                let! _ = electrumSharpClient.BlockchainScriptHashGetBalance "someaddress"
+
+                Assert.AreEqual(server.Sessions.Length, 1)
+                Assert.AreEqual(server.Sessions.[0].Requests.Count, 2)
+                Assert.IsTrue(server.Sessions.[0].Requests.[0].Request.Contains "server.version")
+                Assert.IsTrue(server.Sessions.[0].Requests.[1].Request.Contains "blockchain.scripthash.get_balance")
+
+                let! _ = electrumSharpClient.ServerVersion "geewallet" (Version "1.4")
+                Assert.AreEqual(server.Sessions.Length, 2)
+                Assert.AreEqual(server.Sessions.[1].Requests.Count, 1)
+                Assert.IsTrue(server.Sessions.[1].Requests.[0].Request.Contains "server.version")
             }
             |> Async.RunSynchronously
         finally
