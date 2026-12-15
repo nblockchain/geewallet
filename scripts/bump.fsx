@@ -3,6 +3,9 @@
 open System
 open System.IO
 
+#r "System.Xml.Linq.dll"
+open System.Xml.Linq
+
 #if !LEGACY_FRAMEWORK
 #r "nuget: Fsdk, Version=0.9.99.1"
 #else
@@ -45,6 +48,7 @@ let suppliedVersion =
         None
 
 let isReleaseManual = false
+let backendProject = "src/GWallet.Backend/GWallet.Backend.fsproj"
 
 let filesToBumpMiniVersion: seq<string> =
     [
@@ -52,7 +56,7 @@ let filesToBumpMiniVersion: seq<string> =
 
 let filesToBumpFullVersion: seq<string> =
     Seq.append filesToBumpMiniVersion [
-        "src/GWallet.Backend/GWallet.Backend.fsproj"
+        backendProject
         "src/GWallet.Backend/Properties/CommonAssemblyInfo.fs"
         "src/GWallet.Frontend.Console/GWallet.Frontend.Console.fsproj"
         "snap/snapcraft.yaml"
@@ -226,6 +230,40 @@ let GitDiff() =
         Console.Error.WriteLine "git status is not clean (staged files)"
         Environment.Exit 1
 
+let CheckStableNugetDependencies () =
+    // The library declares NuGet dependencies; the gwallet tool bundles them instead.
+    let project = XDocument.Load(Path.Combine(rootDir.FullName, backendProject))
+
+    let getMetadata name (reference: XElement) =
+        let xmlName = XName.Get name
+        match reference.Attribute xmlName, reference.Element xmlName with
+        | attribute, _ when not (isNull attribute) -> attribute.Value
+        | _, element when not (isNull element) -> element.Value
+        | _ -> String.Empty
+
+    let isPrerelease (version: string) =
+        // Check each bound of a version range, ignoring any +build metadata.
+        version.Split(',')
+        |> Array.exists (fun bound -> (bound.Split('+')).[0].Contains "-")
+
+    let prereleaseDependencies =
+        project.Descendants(XName.Get "PackageReference")
+        |> Seq.choose (fun reference ->
+            let version = getMetadata "Version" reference
+            let privateAssets = getMetadata "PrivateAssets" reference
+            if isPrerelease version && not (String.Equals(privateAssets.Trim(), "all", StringComparison.OrdinalIgnoreCase)) then
+                Some (getMetadata "Include" reference, version)
+            else
+                None)
+        |> Seq.toList
+
+    if not prereleaseDependencies.IsEmpty then
+        Console.Error.WriteLine "Cannot bump a stable release: prerelease dependencies in GWallet.Backend can trigger NuGet error NU5104."
+        for packageId, version in prereleaseDependencies do
+            Console.Error.WriteLine(sprintf "  %s %s" packageId version)
+        Console.Error.WriteLine "Use stable dependency versions before running the bump again."
+        Environment.Exit 1
+
 let RunUpdateServers () =
     let makeCommand =
         match Misc.GuessPlatform() with
@@ -267,6 +305,7 @@ if not replaceScript.Exists then
     Environment.Exit 1
 
 GitDiff()
+CheckStableNugetDependencies()
 
 Console.WriteLine "Bumping..."
 RunUpdateServers()
