@@ -22,7 +22,6 @@
     <Compile Include="AccountTypes.fs" />
     <Compile Include="Config.fs" />
     <Compile Include="Networking.fs" />
-    <Compile Include="JsonRpcTcpClient.fs" />
     <Compile Include="IBlockchainFeeInfo.fs" />
     <Compile Include="TransferAmount.fs" />
     <Compile Include="Infrastructure.fs" />
@@ -33,7 +32,6 @@
     <Compile Include="FaultTolerantParallelClient.fs" />
     <Compile Include="FiatValueEstimation.fs" />
     <Compile Include="UtxoCoin\ElectrumServer.fs" />
-    <Compile Include="UtxoCoin\StratumClient.fs" />
     <Compile Include="UtxoCoin\ElectrumClient.fs" />
     <Compile Include="UtxoCoin\UtxoCoinServer.fs" />
     <Compile Include="UtxoCoin\UtxoCoinMinerFee.fs" />
@@ -57,7 +55,10 @@
     <Folder Include="Ether\" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Update="FSharp.Core" Version="4.7.0" />
+    <PackageReference Update="FSharp.Core" Version="6.0.1" />
+    <PackageReference Include="ElectrumSharp" Version="0.0.0.2--date20240416-0821.git-3367808">
+      <GeneratePathProperty></GeneratePathProperty>
+    </PackageReference>
     <PackageReference Include="Fsdk" Version="0.6.0--date20230530-1155.git-3bb8d08" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2">
       <GeneratePathProperty></GeneratePathProperty>
