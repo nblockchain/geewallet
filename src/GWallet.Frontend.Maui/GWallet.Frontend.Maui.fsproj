@@ -230,7 +230,7 @@
     <Compile Include="$(GtkProjectFolder)Program.fs" />
   </ItemGroup>
 
-  <ItemGroup Condition="$(TargetPlatformIdentifier) == 'android'">
+  <ItemGroup Condition="$(TargetPlatformIdentifier) == 'android' and $(MonoAndroidAssetsPrefix) != ''">
     <AndroidResource Include="$(MonoAndroidResourcePrefix)/*/*" />
     <AndroidResource Remove="$(MonoAndroidResourcePrefix)/raw/.*" />
     <AndroidResource Update="$(MonoAndroidResourcePrefix)/raw/*" />
