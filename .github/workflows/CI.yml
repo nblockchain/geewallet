@@ -264,8 +264,14 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: ${{ env.DotNetVersionForMauiGtk }}
+    - name: Pin .NET SDK version with global.json
+      run: |
+        echo '{"sdk":{"version":"${{ env.DotNetVersionForMauiGtk }}"}}' > global.json
+        dotnet --version
     - name: Install gtk workload & add Maui Nuget source
       run: ./scripts/prepare_maui_gtk.sh
+    - name: Delete global.json (otherwise configure would exit with error)
+      run: rm ./global.json
     - name: install missing dependencies
       run: sudo DEBIAN_FRONTEND=noninteractive apt install --yes fsharp nunit-console
     - name: check runtime version(s)
