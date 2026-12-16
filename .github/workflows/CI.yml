@@ -12,6 +12,10 @@ on:
 env:
   # please try to keep this in sync with make.fsx's DOTNET_VERSION constant
   DOTNET_VERSION: '6.0'
+  # Pin Java version to avoid error "source value 8 is obsolete and will be removed in a future release" when building for Android
+  JAVA_VERSION: 17
+  GtkSharpVersion: 3.24.24.95
+  DotNetVersionForMauiGtk: 8.0.200
 
 # FIXME: figure out why we need to clean after make if we
 # want 'make strict' target to really happen without
@@ -19,16 +23,19 @@ env:
 # (msbuild bug?)
 
 jobs:
-  macOS--dotnet-and-mono:
+  macOS--dotnet8-and-mono:
     runs-on: macOS-15
+    env:
+      # make it work with newer .NET
+      DOTNET_ROLL_FORWARD: 'Major'
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK
+    - name: Setup .NET SDK 8.0.x
       uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
+        dotnet-version: '8.0.300'
     - name: Install Mono
       run: |
         wget https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg
@@ -50,11 +57,30 @@ jobs:
       run: |
         mono --version
         /Library/Frameworks/Xamarin.iOS.framework/Versions/Current/bin/mtouch --version
-        ls -l /Library/Frameworks/Xamarin.Android.framework/Versions/
+        ls -l /Library/Frameworks/Xamarin.Android.framework/Versions/ 
+    - name: install maui workload
+      run: dotnet workload install maui
     - name: configure
       run: ./configure.sh
     - name: build in DEBUG mode
       run: make
+    - name: Build Android APK
+      run: dotnet publish src/GWallet.Frontend.Maui/GWallet.Frontend.Maui.fsproj --framework net8.0-android --configuration Release
+    # Upload artifact fails with "permission denied" error without this
+    - name: Fix permissions
+      run: sudo chmod -R 755 src/GWallet.Frontend.Maui/bin/Release/net8.0-android/publish
+    - name: Find the APK file's path and name
+      id: find_apk_file
+      run: |
+        FILEPATH=$(ls src/GWallet.Frontend.Maui/bin/Release/net8.0-android/publish/*.apk)
+        FILENAME=$(basename $FILEPATH)
+        echo "file_path=$FILEPATH" >> $GITHUB_OUTPUT
+        echo "file_name=$FILENAME" >> $GITHUB_OUTPUT
+    - name: Upload APK as CI artifact
+      uses: actions/upload-artifact@v4
+      with:
+        path: ${{ steps.find_apk_file.outputs.file_path }}
+        name: ${{ steps.find_apk_file.outputs.file_name }}
     - name: sanity check
       run: make sanitycheck
     - name: unit tests
@@ -112,16 +138,16 @@ jobs:
     - name: integration tests
       run: make update-servers
 
-  macOS--dotnet-only:
+  macOS--dotnet8-only:
     runs-on: macOS-15
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK
+    - name: Setup .NET SDK 8.0.x
       uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}        
+        dotnet-version: '8.0.300'
     - name: HACK to emulate mono uninstall
       run: sudo rm -f `which mono` && sudo rm -f `which msbuild`
     - name: configure
@@ -139,18 +165,25 @@ jobs:
     - name: integration tests
       run: make update-servers
 
-  windows--dotnet-and-legacyFramework:
+  windows--dotnet8-and-legacyFramework:
     runs-on: windows-latest
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK
+    - name: Setup .NET SDK 8.0.x
       uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
+        dotnet-version: '8.0.x'
+    - name: Install Java ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@v6
+      with:
+        distribution: microsoft
+        java-version: '${{ env.JAVA_VERSION }}'
     - name: configure
       run: .\configure.bat
+    - name: install maui workloads
+      run: dotnet workload install maui maui-android
     - name: build in DEBUG mode
       run: .\make.bat
     - name: sanity check
@@ -187,20 +220,27 @@ jobs:
     - name: integration tests
       run: .\make update-servers
 
-  windows--dotnet-only:
+  windows--dotnet8-only:
     runs-on: windows-latest
     steps:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK
+    - name: Setup .NET SDK 8.0.x
       uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: ${{ env.DOTNET_VERSION }}
+        dotnet-version: '8.0.x'
+    - name: Install Java ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@v6
+      with:
+        distribution: microsoft
+        java-version: '${{ env.JAVA_VERSION }}'
     - name: HACK to emulate legacy .NETFramework uninstall
       run: del $(& "${Env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -find MSBuild\\**\\Bin\\MSBuild.exe)
     - name: configure
       run: .\configure.bat
+    - name: install maui workloads
+      run: dotnet workload install maui maui-android
     - name: build in DEBUG mode
       run: .\make.bat
     - name: sanity check
@@ -219,7 +259,19 @@ jobs:
     steps:
     - uses: actions/checkout@v1
       with:
-        submodules: false
+        submodules: true
+    - name: Setup .NET SDK ${{ env.DotNetVersionForMauiGtk }}
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DotNetVersionForMauiGtk }}
+    - name: Pin .NET SDK version with global.json
+      run: |
+        echo '{"sdk":{"version":"${{ env.DotNetVersionForMauiGtk }}"}}' > global.json
+        dotnet --version
+    - name: Install gtk workload & add Maui Nuget source
+      run: ./scripts/prepare_maui_gtk.sh
+    - name: Delete global.json (otherwise configure would exit with error)
+      run: rm ./global.json
     - name: install missing dependencies
       run: sudo DEBIAN_FRONTEND=noninteractive apt install --yes fsharp nunit-console
     - name: check runtime version(s)
@@ -879,12 +931,12 @@ jobs:
     - linux22-github--dotnet-and-newmono
     - linux22-vanilla--stockmono-only
     - linux22-vanilla--newmono-only
-    - windows--dotnet-and-legacyFramework
+    - windows--dotnet8-and-legacyFramework
     - windows--legacyFramework-only
-    - windows--dotnet-only
-    - macOS--dotnet-and-mono
+    - windows--dotnet8-only
+    - macOS--dotnet8-and-mono
     - macOS--mono-only
-    - macOS--dotnet-only
+    - macOS--dotnet8-only
 
     runs-on: ubuntu-22.04
     steps:
@@ -901,9 +953,7 @@ jobs:
         dotnet new globaljson --sdk-version "${{ steps.snap_dotnet.outputs.dotnet-version }}" --roll-forward latestPatch
         dotnet --version
     - name: Install snap tools
-      run: |
-        sudo apt update
-        ./scripts/ci_linux_install_snapcraft.sh
+      run: ./scripts/install_snapcraft.sh
 
     # hack to disable msbuild detection
     # NOTE: you might think an easier way to do this would be use container:\nimage: ubuntu22.04 and then not install msbuild,
@@ -959,12 +1009,12 @@ jobs:
     - linux22-github--dotnet-and-newmono
     - linux22-vanilla--stockmono-only
     - linux22-vanilla--newmono-only
-    - windows--dotnet-and-legacyFramework
+    - windows--dotnet8-and-legacyFramework
     - windows--legacyFramework-only
-    - windows--dotnet-only
-    - macOS--dotnet-and-mono
+    - windows--dotnet8-only
+    - macOS--dotnet8-and-mono
     - macOS--mono-only
-    - macOS--dotnet-only
+    - macOS--dotnet8-only
 
     runs-on: ubuntu-22.04
     steps:
@@ -981,9 +1031,7 @@ jobs:
         dotnet new globaljson --sdk-version "${{ steps.snap_dotnet.outputs.dotnet-version }}" --roll-forward latestPatch
         dotnet --version
     - name: Install snap tools
-      run: |
-        sudo apt update
-        ./scripts/ci_linux_install_snapcraft.sh
+      run: ./scripts/install_snapcraft.sh
 
     # hack to disable msbuild detection
     # NOTE: you might think an easier way to do this would be use container:\nimage: ubuntu22.04 and then not install msbuild,
@@ -1022,3 +1070,70 @@ jobs:
         sudo apt update
         sudo DEBIAN_FRONTEND=noninteractive apt install --yes fsharp
         ./scripts/snap_release.sh beta
+
+  snap_alpha:
+  
+    needs:
+    - linux24-github--dotnet-and-mono
+    - linux24-github--dotnet-and-newmono
+    - linux24-vanilla--stockmono-only
+    - linux24-vanilla--newmono-only
+    - linux24-vanilla--stockdotnet-only
+    - linux24-vanilla--stockdotnet-and-stockmono
+    - linux24-vanilla--stockdotnet-and-newmono
+    - linux26-github--dotnet-only
+    - linux26-github--dotnet-and-newmono
+    - linux26-vanilla--stockmono-only
+    - linux26-vanilla--newmono-only
+    - linux26-vanilla--stockdotnet-only
+    - linux26-vanilla--stockdotnet-and-stockmono
+    - linux26-vanilla--stockdotnet-and-newmono
+    - linux22-github--dotnet-and-mono
+    - linux22-github--dotnet-and-newmono
+    - linux22-vanilla--stockmono-only
+    - linux22-vanilla--newmono-only
+    - windows--dotnet8-and-legacyFramework
+    - windows--legacyFramework-only
+    - windows--dotnet8-only
+    - macOS--dotnet8-and-mono
+    - macOS--mono-only
+    - macOS--dotnet8-only
+
+    runs-on: ubuntu-22.04
+    steps:
+    - uses: actions/checkout@v1
+    - name: Install snap tools
+      run: ./scripts/install_snapcraft.sh maui
+        
+    - name: Setup .NET SDK ${{ env.DotNetVersionForMauiGtk }}
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DotNetVersionForMauiGtk }}
+    
+    - name: Bump snap version
+      run: |
+        git submodule foreach git fetch --all && git submodule sync --recursive && git submodule update --init --recursive
+        dotnet fsi ./scripts/snap_bump.fsx
+
+    - name: Generate snap package
+      run: ./scripts/snap_build_maui.sh || (cat /home/runner/.local/state/snapcraft/log/*.log && exit 1)
+
+    - name: Install snap
+      # dangerous because it's a local snap (not one from the SnapStore)
+      run: sudo snap install --dangerous *.snap
+
+    - name: Test snap
+      run: gee-maui-preview.geewallet --version
+
+    - uses: actions/upload-artifact@v4
+      name: Upload snap package as artifact
+      with:
+        name: snap_alpha
+        path: ./*.snap
+    
+    - name: Upload snap package to Snap Store
+      env:
+        SNAPCRAFT_STORE_CREDENTIALS: ${{secrets.SNAPCRAFT_LOGIN}}
+      run: |
+        sudo apt update
+        ./scripts/snap_release.sh edge

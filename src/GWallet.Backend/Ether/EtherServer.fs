@@ -209,12 +209,20 @@ module Server =
             "The method eth_call is not supported"
         ]
 
+    let private rpcErrorCodeZeroPossibleMessages =
+        [
+            "Error: getaddrinfo ENOENT localhost"
+            "Error: getaddrinfo ENOTFOUND localhost"
+        ]
+
     let MaybeRethrowRpcResponseException (ex: Exception): unit =
         let maybeRpcResponseEx = FSharpUtil.FindException<JsonRpcSharp.Client.RpcResponseException> ex
         match maybeRpcResponseEx with
         | Some rpcResponseEx ->
             if not (isNull rpcResponseEx.RpcError) then
                 match rpcResponseEx.RpcError.Code with
+                | 0 when (rpcErrorCodeZeroPossibleMessages.Any(fun msg -> rpcResponseEx.RpcError.Message = msg)) ->
+                    raise <| ServerMisconfiguredException(exMsg, rpcResponseEx)
                 | a when a = int RpcErrorCode.JackOfAllTradesErrorCode ->
                     if not (err32kPossibleMessages.Any (fun msg -> rpcResponseEx.RpcError.Message.ToLowerInvariant().Contains (msg.ToLowerInvariant()))) then
                         let possibleErrMessages =
