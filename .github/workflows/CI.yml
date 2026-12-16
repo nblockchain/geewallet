@@ -12,6 +12,8 @@ on:
 env:
   # please try to keep this in sync with make.fsx's DOTNET_VERSION constant
   DOTNET_VERSION: '6.0'
+  # Pin Java version to avoid error "source value 8 is obsolete and will be removed in a future release" when building for Android
+  JAVA_VERSION: 17
   GtkSharpVersion: 3.24.24.95
   DotNetVersionForMauiGtk: 8.0.200
 
@@ -173,6 +175,11 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.x'
+    - name: Install Java ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@v6
+      with:
+        distribution: microsoft
+        java-version: '${{ env.JAVA_VERSION }}'
     - name: configure
       run: .\configure.bat
     - name: install maui workloads
@@ -223,6 +230,11 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.x'
+    - name: Install Java ${{ env.JAVA_VERSION }}
+      uses: actions/setup-java@v6
+      with:
+        distribution: microsoft
+        java-version: '${{ env.JAVA_VERSION }}'
     - name: HACK to emulate legacy .NETFramework uninstall
       run: del $(& "${Env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -find MSBuild\\**\\Bin\\MSBuild.exe)
     - name: configure
