@@ -8,7 +8,7 @@
     <PackAsTool>true</PackAsTool>
     <PackageId>gwallet</PackageId>
     <ToolCommandName>gwallet</ToolCommandName>
-    <PackageVersion>0.80.448.0</PackageVersion>
+    <PackageVersion>0.80.449.0</PackageVersion>
     <Authors>NBlockchain</Authors>
     <Description>A minimalistic cryptocurrency brainwallet.</Description>
     <PackageProjectUrl>https://github.com/nblockchain/geewallet</PackageProjectUrl>
