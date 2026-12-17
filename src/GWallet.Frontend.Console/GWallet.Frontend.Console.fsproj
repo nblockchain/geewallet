@@ -3,6 +3,20 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net6.0</TargetFramework>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(BuildDotnetTool)' == 'true'">
+    <TargetFramework>net10.0</TargetFramework>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>gwallet</PackageId>
+    <ToolCommandName>gwallet</ToolCommandName>
+    <PackageVersion>0.80.447.0</PackageVersion>
+    <Authors>NBlockchain</Authors>
+    <Description>A minimalistic cryptocurrency brainwallet.</Description>
+    <PackageProjectUrl>https://github.com/nblockchain/geewallet</PackageProjectUrl>
+    <PackageLicenseFile>LICENCE.txt</PackageLicenseFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildDotnetTool)' == 'true'">
+    <None Include="..\..\LICENCE.txt" Pack="true" PackagePath="" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="..\GWallet.Backend\Properties\CommonAssemblyInfo.fs">
       <Link>Properties\CommonAssemblyInfo.fs</Link>

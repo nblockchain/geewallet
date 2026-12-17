@@ -14,7 +14,7 @@ open System.Xml.Linq
 open System.Xml.XPath
 
 #if !LEGACY_FRAMEWORK
-#r "nuget: Fsdk, Version=0.9.99--date20261118-1128.git-c7ee052"
+#r "nuget: Fsdk, Version=0.9.99.1"
 #else
 #r "System.Configuration"
 open System.Configuration
@@ -94,6 +94,7 @@ let FindOffendingPrintfUsage () =
 #if LEGACY_FRAMEWORK
             ".nuget{0}" +
 #endif
+            ".github{0}" +
             "scripts{0}" +
             "src{1}GWallet.Frontend.Console{0}" +
             "src{1}GWallet.Backend.Tests{0}" +

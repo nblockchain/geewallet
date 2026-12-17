@@ -11,6 +11,18 @@
     <FileVersion>0.80.447.0</FileVersion>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <PackageId>GWallet.Backend</PackageId>
+    <Authors>NBlockchain</Authors>
+    <Description>The .NET Standard backend library for the geewallet cryptocurrency wallet.</Description>
+    <PackageProjectUrl>https://github.com/nblockchain/geewallet</PackageProjectUrl>
+    <PackageLicenseFile>LICENCE.txt</PackageLicenseFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\LICENCE.txt" Pack="true" PackagePath="" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="Properties\CommonAssemblyInfo.fs" />
     <Compile Include="Properties\AssemblyInfo.fs" />
@@ -58,7 +70,7 @@
     <Folder Include="Ether\" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Fsdk" Version="0.6.0--date20230530-1155.git-3bb8d08" />
+    <PackageReference Include="Fsdk" Version="0.9.99.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2">
       <GeneratePathProperty></GeneratePathProperty>
     </PackageReference>
@@ -68,7 +80,7 @@
     <PackageReference Include="NBitcoin.Altcoins" Version="3.0.8">
       <GeneratePathProperty></GeneratePathProperty>
     </PackageReference>
-    <PackageReference Include="Nethereum" Version="0.99.0--date20240303-0535.git-f0bc8be">
+    <PackageReference Include="Nethereum" Version="4.99.9.1">
       <GeneratePathProperty></GeneratePathProperty>
     </PackageReference>
     <PackageReference Include="SharpRaven" Version="2.4.0">
@@ -80,9 +92,9 @@
     <PackageReference Include="HtmlAgilityPack" Version="1.11.24">
       <GeneratePathProperty></GeneratePathProperty>
     </PackageReference>
-    <PackageReference Include="JsonRpcSharp" Version="0.99.0--date20240303-0338.git-d673848">
+    <PackageReference Include="JsonRpcSharp" Version="0.99.9.1">
       <GeneratePathProperty></GeneratePathProperty>
     </PackageReference>
-    <PackageReference Include="DotNetEssentials" Version="1.6.1--date20220823-0234.git-14ad2d3" />
+    <PackageReference Include="DotNetEssentials" Version="1.6.2" />
   </ItemGroup>
 </Project>
