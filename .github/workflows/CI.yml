@@ -981,6 +981,42 @@ jobs:
         path: artifacts/nuget/backend/GWallet.Backend.*.nupkg
         if-no-files-found: error
 
+  github_release:
+    name: Create GitHub release
+    needs:
+    - snap_pkg
+    - nuget_pkg
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - name: Download snap package
+      uses: actions/download-artifact@v4
+      with:
+        name: snap
+        path: artifacts/release
+
+    - name: Download gwallet NuGet package
+      uses: actions/download-artifact@v4
+      with:
+        name: gwallet-nupkg
+        path: artifacts/release
+
+    - name: Download GWallet.Backend NuGet package
+      uses: actions/download-artifact@v4
+      with:
+        name: gwallet-backend-nupkg
+        path: artifacts/release
+
+    - name: Create release with packages
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ github.ref_name }}
+      run: >-
+        gh release create "$RELEASE_TAG" artifacts/release/*.snap artifacts/release/*.nupkg
+        --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
   nuget_publish_gwallet:
     name: Publish gwallet to NuGet.org
     needs: nuget_pkg
