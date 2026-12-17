@@ -74,8 +74,17 @@ let filesToGitAdd: seq<string> =
         filesToBumpFullVersion
 
 let replaceScript =
-    Path.Combine(rootDir.FullName, "scripts", "fsx", "Tools", "replace.fsx")
-    |> FileInfo
+    let cloneDir = Path.Combine(rootDir.FullName, "conventions")
+    let targetPath = Path.Combine(cloneDir, "scripts", "replace.fsx")
+    if not (Directory.Exists cloneDir) then
+        let url = "https://github.com/tarsgate/conventions.git"
+        let gitClone =
+            {
+                Command = "git"
+                Arguments = sprintf "clone %s \"%s\"" url cloneDir
+            }
+        Process.Execute(gitClone, Echo.Off).UnwrapDefault(throwWhenWarnings=false) |> ignore<string>
+    FileInfo targetPath
 
 let Replace file fromStr toStr =
     let baseReplaceCommand =
@@ -301,7 +310,7 @@ let RunUpdateServers () =
 
 
 if not replaceScript.Exists then
-    Console.Error.WriteLine "Script replace.fsx not found, 'fsx' submodule not populated? Please run `git submodule foreach git fetch --all && git submodule sync --recursive && git submodule update --init --recursive`"
+    Console.Error.WriteLine(sprintf "Expected replace.fsx at %s. Check the conventions checkout." replaceScript.FullName)
     Environment.Exit 1
 
 GitDiff()
