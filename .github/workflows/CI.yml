@@ -1195,7 +1195,8 @@ jobs:
     needs: nuget_pkg
     if: &nuget_publish_condition >-
       github.repository == 'nblockchain/geewallet' && github.event_name == 'push' &&
-      (github.ref == 'refs/heads/stable' || github.ref_type == 'tag')
+      (github.ref_type == 'tag' || (github.ref_type == 'branch' &&
+      contains(fromJSON('["stable", "main", "master", "trunk"]'), github.ref_name)))
     runs-on: ubuntu-24.04
     environment: nuget.org
     permissions:
