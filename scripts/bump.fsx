@@ -3,8 +3,11 @@
 open System
 open System.IO
 
+#r "System.Xml.Linq.dll"
+open System.Xml.Linq
+
 #if !LEGACY_FRAMEWORK
-#r "nuget: Fsdk, Version=0.9.99--date20261118-1128.git-c7ee052"
+#r "nuget: Fsdk, Version=0.9.99.1"
 #else
 #r "System.Configuration"
 open System.Configuration
@@ -31,20 +34,24 @@ let suppliedVersion =
             Environment.Exit 1
             failwith "Unreachable"
         else
-            let full = Version(args.Head)
-            if (not isAuto) && not (IsStable full.Build) then
-                Console.Error.WriteLine "Mini-version (previous-to-last number, e.g. 2 in 0.1.2.3) should be an even (stable) number"
+            match Version.TryParse(args.Head) with
+            // System.Version uses -1 for an omitted component.
+            | true, version when version.Build >= 0 && version.Revision = -1 ->
+                if not isAuto && not (IsStable version.Build) then
+                    Console.Error.WriteLine "Mini-version (e.g. 2 in 0.1.2) should be an even (stable) number"
+                    Environment.Exit 2
+                    failwith "Unreachable"
+                // The Microsoft Store requires the fourth component of UWP package versions to be zero.
+                Some(Version(version.Major, version.Minor, version.Build, 0))
+            | _ ->
+                Console.Error.WriteLine "Expected a three-part release version like 0.1.2, without a revision"
                 Environment.Exit 2
                 failwith "Unreachable"
-            if full.Revision <> 0 then
-                Console.Error.WriteLine "Revision number (last number, e.g. 3 in 0.1.2.3) should be zero (UWP restrictions...)"
-                Environment.Exit 2
-                failwith "Unreachable"
-            Some full
     else
         None
 
 let isReleaseManual = true
+let backendProject = "src/GWallet.Backend/GWallet.Backend.fsproj"
 
 let filesToBumpMiniVersion: seq<string> =
     [
@@ -54,8 +61,9 @@ let filesToBumpMiniVersion: seq<string> =
 
 let filesToBumpFullVersion: seq<string> =
     Seq.append filesToBumpMiniVersion [
-        "src/GWallet.Backend/GWallet.Backend.fsproj"
+        backendProject
         "src/GWallet.Backend/Properties/CommonAssemblyInfo.fs"
+        "src/GWallet.Frontend.ConsoleApp/GWallet.Frontend.ConsoleApp.fsproj"
         "snap/snapcraft.yaml"
         "src/GWallet.Frontend.XF.UWP/Package.appxmanifest"
     ]
@@ -72,8 +80,17 @@ let filesToGitAdd: seq<string> =
         filesToBumpFullVersion
 
 let replaceScript =
-    Path.Combine(rootDir.FullName, "scripts", "fsx", "Tools", "replace.fsx")
-    |> FileInfo
+    let cloneDir = Path.Combine(rootDir.FullName, "conventions")
+    let targetPath = Path.Combine(cloneDir, "scripts", "replace.fsx")
+    if not (Directory.Exists cloneDir) then
+        let url = "https://github.com/tarsgate/conventions.git"
+        let gitClone =
+            {
+                Command = "git"
+                Arguments = sprintf "clone %s \"%s\"" url cloneDir
+            }
+        Process.Execute(gitClone, Echo.Off).UnwrapDefault(throwWhenWarnings=false) |> ignore<string>
+    FileInfo targetPath
 
 let Replace file fromStr toStr =
     let baseReplaceCommand =
@@ -109,7 +126,9 @@ let Replace file fromStr toStr =
 
 let Bump(toStable: bool): Version*Version =
     let fullVersion = Misc.GetCurrentVersion(rootDir)
-    let androidVersion = fullVersion.Build // 0.1.2.3 -> 2
+    if fullVersion.Revision <> 0 then
+        failwithf "Expected the current version to have a zero revision, got %O" fullVersion
+    let androidVersion = fullVersion.Build // 0.1.2.0 -> 2
 
     if (not isAuto) && toStable && IsStable androidVersion then
         failwith "bump script expects you to be in unstable version currently, but we found a stable"
@@ -176,19 +195,22 @@ let GitTag (newFullVersion: Version) =
     if not (IsStable newFullVersion.Build) then
         failwith "something is wrong, this script should tag only even(stable) mini-versions, not odd(unstable) ones"
 
+    // Keep the zero revision in assembly versions, but leave it out of the Git tag.
+    let tag = newFullVersion.ToString(3)
     let gitDeleteTag =
         {
             Command = "git"
-            Arguments = sprintf "tag --delete %s" (newFullVersion.ToString())
+            Arguments = sprintf "tag --delete %s" tag
         }
     Process.Execute (gitDeleteTag,
                      Echo.Off) |> ignore
     let gitCreateTag =
         {
             Command = "git"
-            Arguments = sprintf "tag %s" (newFullVersion.ToString())
+            Arguments = sprintf "tag %s" tag
         }
     Process.Execute(gitCreateTag, Echo.Off).UnwrapDefault() |> ignore<string>
+    tag
 
 
 let GitDiff() =
@@ -221,6 +243,40 @@ let GitDiff() =
 
     if gitDiffStaged.Length > 0 then
         Console.Error.WriteLine "git status is not clean (staged files)"
+        Environment.Exit 1
+
+let CheckStableNugetDependencies () =
+    // The library declares NuGet dependencies; the gwallet tool bundles them instead.
+    let project = XDocument.Load(Path.Combine(rootDir.FullName, backendProject))
+
+    let getMetadata name (reference: XElement) =
+        let xmlName = XName.Get name
+        match reference.Attribute xmlName, reference.Element xmlName with
+        | attribute, _ when not (isNull attribute) -> attribute.Value
+        | _, element when not (isNull element) -> element.Value
+        | _ -> String.Empty
+
+    let isPrerelease (version: string) =
+        // Check each bound of a version range, ignoring any +build metadata.
+        version.Split(',')
+        |> Array.exists (fun bound -> (bound.Split('+')).[0].Contains "-")
+
+    let prereleaseDependencies =
+        project.Descendants(XName.Get "PackageReference")
+        |> Seq.choose (fun reference ->
+            let version = getMetadata "Version" reference
+            let privateAssets = getMetadata "PrivateAssets" reference
+            if isPrerelease version && not (String.Equals(privateAssets.Trim(), "all", StringComparison.OrdinalIgnoreCase)) then
+                Some (getMetadata "Include" reference, version)
+            else
+                None)
+        |> Seq.toList
+
+    if not prereleaseDependencies.IsEmpty then
+        Console.Error.WriteLine "Cannot bump a stable release: prerelease dependencies in GWallet.Backend can trigger NuGet error NU5104."
+        for packageId, version in prereleaseDependencies do
+            Console.Error.WriteLine(sprintf "  %s %s" packageId version)
+        Console.Error.WriteLine "Use stable dependency versions before running the bump again."
         Environment.Exit 1
 
 let RunUpdateServers () =
@@ -260,24 +316,26 @@ let RunUpdateServers () =
 
 
 if not replaceScript.Exists then
-    Console.Error.WriteLine "Script replace.fsx not found, 'fsx' submodule not populated? Please run `git submodule foreach git fetch --all && git submodule sync --recursive && git submodule update --init --recursive`"
+    Console.Error.WriteLine(sprintf "Expected replace.fsx at %s. Check the conventions checkout." replaceScript.FullName)
     Environment.Exit 1
 
 GitDiff()
+if not isAuto then
+    CheckStableNugetDependencies()
 
 Console.WriteLine "Bumping..."
 if not isAuto then
     RunUpdateServers()
 let fullUnstableVersion,newFullStableVersion = Bump true
-if not isAuto then
-    GitCommit fullUnstableVersion newFullStableVersion
-    GitTag newFullStableVersion
 
 Console.WriteLine (sprintf "Version bumped to %s."
                            (newFullStableVersion.ToString()))
 
 if isAuto then
     Environment.Exit 0
+
+GitCommit fullUnstableVersion newFullStableVersion
+let releaseTag = GitTag newFullStableVersion
 
 if isReleaseManual then
     Console.WriteLine "Release binaries now and press any key when you finish."
@@ -290,5 +348,5 @@ GitCommit fullStableVersion newFullUnstableVersion
 Console.WriteLine (
     sprintf
         "Version bumping finished. Remember to push via `./scripts/push.sh %s`"
-        (newFullStableVersion.ToString ())
+        releaseTag
 )

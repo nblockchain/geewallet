@@ -5,7 +5,7 @@ open System.IO
 open System.Linq
 
 #if !LEGACY_FRAMEWORK
-#r "nuget: Fsdk, Version=0.9.99--date20261118-1128.git-c7ee052"
+#r "nuget: Fsdk, Version=0.9.99.1"
 #else
 #r "System.Configuration"
 open System.Configuration

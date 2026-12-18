@@ -15,7 +15,7 @@ open System.Xml.Linq
 open System.Xml.XPath
 
 #if !LEGACY_FRAMEWORK
-#r "nuget: Fsdk, Version=0.9.99--date20261118-1128.git-c7ee052"
+#r "nuget: Fsdk, Version=0.9.99.1"
 #else
 #r "System.Configuration"
 open System.Configuration
@@ -117,7 +117,9 @@ let channel =
         channel
     | [] ->
 
-        if not (snapFile.FullName.Contains gitTag) then
+        // Snap filenames are <name>_<version>_<arch>. Unlike the tag, the version retains .0.
+        let snapVersion = snapFile.Name.Split '_' |> Array.tryItem 1
+        if snapVersion <> Some(gitTag + ".0") then
             failwithf "Git tag (%s) doesn't match version in snap package file name (%s)"
                 gitTag
                 snapFile.FullName

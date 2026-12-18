@@ -6,7 +6,7 @@ open System.Linq
 open System.Diagnostics
 
 #if !LEGACY_FRAMEWORK
-#r "nuget: Fsdk, Version=0.9.99--date20261118-1128.git-c7ee052"
+#r "nuget: Fsdk, Version=0.9.99.1"
 #else
 #r "System.Configuration"
 open System.Configuration
@@ -221,6 +221,33 @@ let BuildScripts() =
 
 #endif
 
+// The build sometimes fails for transient reasons, e.g. the legacy (mono/xbuild)
+// F# compiler crashing at random with a mono runtime FailFast ("non-IL or
+// abstract method with non-zero RVA", SIGABRT...), or 'dotnet build' dying with
+// an "Internal CLR error. (0x80131506)". Retry once when the output matches
+// a known crash signature, since these failures can be transient.
+let IsTransientBuildFailure (output: string): bool =
+    let transientErrorSignatures =
+        [
+#if LEGACY_FRAMEWORK
+            // mono runtime crashing (e.g. F# compiler under mono, see above)
+            "non-IL or abstract method with non-zero RVA"
+            "Managed Stacktrace"
+            "Native stacktrace"
+#else
+            // the CLR itself bailing out (e.g. 'dotnet build', see above)
+            "Internal CLR error"
+            "Fatal error"
+            // MSBuild may report only the F# compiler subprocess's abort (134 = 128 + SIGABRT on Linux).
+            "error MSB6006: \"dotnet\" exited with code 134."
+#endif
+        ]
+    transientErrorSignatures |> List.exists (fun signature -> output.Contains signature)
+
+let private RunBuildOnce (buildTool: string) (buildArgs: string): ProcessResultState =
+    let buildProcess = Process.Execute ({ Command = buildTool; Arguments = buildArgs }, Echo.All)
+    buildProcess.Result
+
 let BuildSolutionOrProject
     (buildToolAndBuildArg: string*string)
     (file: FileInfo)
@@ -287,9 +314,17 @@ let BuildSolutionOrProject
                             file.FullName
                             configOptions
                             extraOptions
-    let buildProcess = Process.Execute ({ Command = buildTool; Arguments = buildArgs }, Echo.All)
-    match buildProcess.Result with
-    | Error _ ->
+    let firstAttempt = RunBuildOnce buildTool buildArgs
+    let buildResult =
+        match firstAttempt with
+        | ProcessResultState.Error(_, output) when IsTransientBuildFailure (output.ToString()) ->
+            Console.Error.WriteLine (sprintf "%s failed with a transient error, retrying the build once..." buildTool)
+            Console.Error.Flush()
+            RunBuildOnce buildTool buildArgs
+        | result ->
+            result
+    match buildResult with
+    | ProcessResultState.Error _ ->
         Console.WriteLine()
         Console.Error.WriteLine (sprintf "%s build failed" buildTool)
 #if LEGACY_FRAMEWORK
