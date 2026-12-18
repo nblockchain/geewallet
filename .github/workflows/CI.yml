@@ -59,12 +59,39 @@ jobs:
       run: make sanitycheck
     - name: unit tests
       run: make check
+    - name: Package standalone Debug APK
+      run: >-
+        msbuild src/GWallet.Frontend.XF.Android/GWallet.Frontend.XF.Android.fsproj
+        '-t:Build;SignAndroidPackage' -p:Configuration=Debug
+        -p:EmbedAssembliesIntoApk=true -p:AndroidUseSharedRuntime=false
+    - name: Upload Debug APK as CI artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: geewallet-debug-apk
+        path: src/GWallet.Frontend.XF.Android/bin/Debug/*-Signed.apk
+        if-no-files-found: error
+
     - name: build in STRICT mode
       run: git clean -fdx && ./configure.sh && make strict
     - name: build in RELEASE mode
       run: git clean -fdx && ./configure.sh && make release
     - name: integration tests
       run: make update-servers
+
+    # The clean builds removed the Xamarin packages restored by the Debug build.
+    - name: Restore Android packages.config dependencies
+      run: nuget restore src/GWallet.Frontend.XF.Android/packages.config -PackagesDirectory packages
+    - name: Build and package Release APK
+      run: >-
+        msbuild src/GWallet.Frontend.XF.Android/GWallet.Frontend.XF.Android.fsproj
+        -restore '-t:Build;SignAndroidPackage' -p:Configuration=Release -p:AndroidPackageFormat=apk
+    - name: Stage APK for the GitHub release
+      if: github.ref_type == 'tag'
+      uses: actions/upload-artifact@v4
+      with:
+        name: geewallet-release-apk
+        path: src/GWallet.Frontend.XF.Android/bin/Release/*-Signed.apk
+        if-no-files-found: error
 
   macOS--mono-only:
     runs-on: macOS-15
@@ -1123,6 +1150,7 @@ jobs:
   github_release:
     name: Create GitHub release
     needs:
+    - macOS--dotnet-and-mono
     - snap_pkg
     - nuget_pkg
     if: github.ref_type == 'tag'
@@ -1130,6 +1158,12 @@ jobs:
     permissions:
       contents: write
     steps:
+    - name: Download Release APK
+      uses: actions/download-artifact@v4
+      with:
+        name: geewallet-release-apk
+        path: artifacts/release
+
     - name: Download snap package
       uses: actions/download-artifact@v4
       with:
@@ -1153,7 +1187,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         RELEASE_TAG: ${{ github.ref_name }}
       run: >-
-        gh release create "$RELEASE_TAG" artifacts/release/*.snap artifacts/release/*.nupkg
+        gh release create "$RELEASE_TAG" artifacts/release/*.apk artifacts/release/*.snap artifacts/release/*.nupkg
         --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
 
   nuget_publish_gwallet:
