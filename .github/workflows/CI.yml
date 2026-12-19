@@ -856,8 +856,30 @@ jobs:
     outputs:
       tag: ${{ steps.image.outputs.tag }}
     needs:
-    - snap_pkg
-    - snap_pkg_beta
+    - linux24-github--dotnet-and-mono
+    - linux24-github--dotnet-and-newmono
+    - linux24-vanilla--stockmono-only
+    - linux24-vanilla--newmono-only
+    - linux24-vanilla--stockdotnet-only
+    - linux24-vanilla--stockdotnet-and-stockmono
+    - linux24-vanilla--stockdotnet-and-newmono
+    - linux26-github--dotnet-only
+    - linux26-github--dotnet-and-newmono
+    - linux26-vanilla--stockmono-only
+    - linux26-vanilla--newmono-only
+    - linux26-vanilla--stockdotnet-only
+    - linux26-vanilla--stockdotnet-and-stockmono
+    - linux26-vanilla--stockdotnet-and-newmono
+    - linux22-github--dotnet-and-mono
+    - linux22-github--dotnet-and-newmono
+    - linux22-vanilla--stockmono-only
+    - linux22-vanilla--newmono-only
+    - windows--dotnet-and-legacyFramework
+    - windows--legacyFramework-only
+    - windows--dotnet-only
+    - macOS--dotnet-and-mono
+    - macOS--mono-only
+    - macOS--dotnet-only
     steps:
     - name: Calculate the upstream base image tag
       id: image
@@ -891,33 +913,8 @@ jobs:
       run: ./conventions/commitlint.sh --from ${{ github.event.pull_request.head.sha }}~${{ github.event.pull_request.commits }} --to ${{ github.event.pull_request.head.sha }} --verbose
 
   snap_pkg:
-
     needs:
-    - linux24-github--dotnet-and-mono
-    - linux24-github--dotnet-and-newmono
-    - linux24-vanilla--stockmono-only
-    - linux24-vanilla--newmono-only
-    - linux24-vanilla--stockdotnet-only
-    - linux24-vanilla--stockdotnet-and-stockmono
-    - linux24-vanilla--stockdotnet-and-newmono
-    - linux26-github--dotnet-only
-    - linux26-github--dotnet-and-newmono
-    - linux26-vanilla--stockmono-only
-    - linux26-vanilla--newmono-only
-    - linux26-vanilla--stockdotnet-only
-    - linux26-vanilla--stockdotnet-and-stockmono
-    - linux26-vanilla--stockdotnet-and-newmono
-    - linux22-github--dotnet-and-mono
-    - linux22-github--dotnet-and-newmono
-    - linux22-vanilla--stockmono-only
-    - linux22-vanilla--newmono-only
-    - windows--dotnet-and-legacyFramework
-    - windows--legacyFramework-only
-    - windows--dotnet-only
-    - macOS--dotnet-and-mono
-    - macOS--mono-only
-    - macOS--dotnet-only
-
+    - conventions
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v1
@@ -975,33 +972,8 @@ jobs:
         ./scripts/snap_release.sh
 
   snap_pkg_beta:
-
     needs:
-    - linux24-github--dotnet-and-mono
-    - linux24-github--dotnet-and-newmono
-    - linux24-vanilla--stockmono-only
-    - linux24-vanilla--newmono-only
-    - linux24-vanilla--stockdotnet-only
-    - linux24-vanilla--stockdotnet-and-stockmono
-    - linux24-vanilla--stockdotnet-and-newmono
-    - linux26-github--dotnet-only
-    - linux26-github--dotnet-and-newmono
-    - linux26-vanilla--stockmono-only
-    - linux26-vanilla--newmono-only
-    - linux26-vanilla--stockdotnet-only
-    - linux26-vanilla--stockdotnet-and-stockmono
-    - linux26-vanilla--stockdotnet-and-newmono
-    - linux22-github--dotnet-and-mono
-    - linux22-github--dotnet-and-newmono
-    - linux22-vanilla--stockmono-only
-    - linux22-vanilla--newmono-only
-    - windows--dotnet-and-legacyFramework
-    - windows--legacyFramework-only
-    - windows--dotnet-only
-    - macOS--dotnet-and-mono
-    - macOS--mono-only
-    - macOS--dotnet-only
-
+    - conventions
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v1
